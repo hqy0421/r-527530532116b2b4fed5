@@ -238,6 +238,13 @@ func decodeWrap(frame []byte, r *bytes.Reader, field string, err error) error {
 	return &DecodeError{Offset: len(frame) - 4 - r.Len(), Field: field, Reason: err.Error()}
 }
 
+// IsKnownRecordType reports whether t names a record type this build
+// understands. Persisted evidence whose type is unknown must never be silently
+// treated as an any-source rule.
+func IsKnownRecordType(t uint8) bool {
+	return knownRecordType(RecordType(t))
+}
+
 func knownRecordType(t RecordType) bool {
 	return t >= RecordJoin && t <= RecordQueryResponse
 }

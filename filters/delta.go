@@ -11,8 +11,11 @@ import (
 
 // ApplyRecord maps protocol record semantics to a complete source-filter rule.
 // Allow/Block are deltas over the current rule, while Include/Exclude replace
-// the mode and set. The returned rule is not committed until Engine.Set.
-func ApplyRecord(member listeners.Member, current *Rule, header control.Header, record control.Record, at time.Time) (*Rule, error) {
+// the mode and set. recordIndex is the record's position inside the applying
+// frame and, together with the header sequence, forms the original control
+// coordinate carried as verdict evidence. The returned rule is not committed
+// until Engine.Set.
+func ApplyRecord(member listeners.Member, current *Rule, header control.Header, record control.Record, recordIndex int, at time.Time) (*Rule, error) {
 	if record.OpaqueType != 0 {
 		return current, nil
 	}
@@ -46,6 +49,15 @@ func ApplyRecord(member listeners.Member, current *Rule, header control.Header, 
 		// Query responses refresh membership without changing source semantics.
 	default:
 		return nil, errors.New("record does not define filter behavior")
+	}
+	// A same-generation control record replaces any migrated evidence outright.
+	// When the member has changed generation, base starts fresh (no inherited
+	// rule), so the old rule's evidence cannot survive a generation rollover.
+	base.Evidence = Evidence{
+		Provenance:  ProvenanceControl,
+		Sequence:    header.Sequence,
+		RecordIndex: uint16(recordIndex),
+		RecordType:  record.Type,
 	}
 	return &base, nil
 }

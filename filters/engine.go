@@ -98,7 +98,7 @@ func (e *Engine) Verdict(member listeners.Member, source netip.Addr) Verdict {
 	e.mu.RUnlock()
 	if !exists || rule.MemberGeneration != member.Generation || rule.QueryGeneration < member.QueryGeneration {
 		return Verdict{
-			Eligible: true, Reason: "any-source-member", RuleMode: ModeExclude,
+			Eligible: true, Reason: ReasonAnySourceMember, RuleMode: ModeExclude,
 			MemberGeneration: member.Generation, QueryGeneration: member.QueryGeneration,
 		}
 	}
@@ -106,20 +106,33 @@ func (e *Engine) Verdict(member listeners.Member, source netip.Addr) Verdict {
 	verdict := Verdict{
 		RuleMode: rule.Mode, MatchedSource: matched, MemberGeneration: rule.MemberGeneration,
 		QueryGeneration: rule.QueryGeneration, Sequence: rule.Sequence,
+		RecordIndex: rule.Evidence.RecordIndex, RecordType: rule.Evidence.RecordType,
+		Provenance: rule.Evidence.Provenance,
 	}
+	migrated := rule.Evidence.Provenance == ProvenanceMigrated
 	if rule.Mode == ModeInclude {
 		verdict.Eligible = matched
-		if matched {
-			verdict.Reason = "included-source"
-		} else {
-			verdict.Reason = "source-not-in-include-set"
+		switch {
+		case matched && migrated:
+			verdict.Reason = ReasonMigratedIncludeMatched
+		case matched:
+			verdict.Reason = ReasonIncludedSource
+		case migrated:
+			verdict.Reason = ReasonMigratedIncludeMissed
+		default:
+			verdict.Reason = ReasonSourceNotInIncludeSet
 		}
 	} else {
 		verdict.Eligible = !matched
-		if matched {
-			verdict.Reason = "excluded-source"
-		} else {
-			verdict.Reason = "source-not-in-exclude-set"
+		switch {
+		case matched && migrated:
+			verdict.Reason = ReasonMigratedExcludeMatched
+		case matched:
+			verdict.Reason = ReasonExcludedSource
+		case migrated:
+			verdict.Reason = ReasonMigratedExcludeMissed
+		default:
+			verdict.Reason = ReasonSourceNotInExcludeSet
 		}
 	}
 	return verdict
@@ -155,7 +168,7 @@ func (e *Engine) Explain(interfaceName string, group, source netip.Addr, members
 		verdict := e.Verdict(member, source)
 		if !member.Active(now) {
 			verdict.Eligible = false
-			verdict.Reason = "member-expired"
+			verdict.Reason = ReasonMemberExpired
 		}
 		result = append(result, Recipient{Key: member.Key, Verdict: verdict})
 	}
@@ -171,7 +184,7 @@ func (e *Engine) LastPlan(key PlanKey) (Plan, bool) {
 }
 
 func equalRule(left, right Rule) bool {
-	if left.Key != right.Key || left.MemberGeneration != right.MemberGeneration || left.QueryGeneration != right.QueryGeneration || left.Sequence != right.Sequence || left.Mode != right.Mode || len(left.Sources) != len(right.Sources) {
+	if left.Key != right.Key || left.MemberGeneration != right.MemberGeneration || left.QueryGeneration != right.QueryGeneration || left.Sequence != right.Sequence || left.Mode != right.Mode || left.Evidence != right.Evidence || len(left.Sources) != len(right.Sources) {
 		return false
 	}
 	for i := range left.Sources {

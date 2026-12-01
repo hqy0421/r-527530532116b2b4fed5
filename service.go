@@ -84,7 +84,7 @@ func (s *Service) ApplyControl(message control.Message) (control.Receipt, error)
 		return control.Receipt{}, control.ErrReplayStaleGeneration
 	}
 	now := s.clock.Now()
-	for _, record := range message.Records {
+	for recordIndex, record := range message.Records {
 		if record.OpaqueType != 0 {
 			receipt.Warnings = append(receipt.Warnings, fmt.Sprintf("preserved unknown record type %d", record.OpaqueType))
 			continue
@@ -121,7 +121,7 @@ func (s *Service) ApplyControl(message control.Message) (control.Receipt, error)
 		if hasCurrent {
 			currentPtr = &current
 		}
-		rule, err := filters.ApplyRecord(member, currentPtr, message.Header, record, now)
+		rule, err := filters.ApplyRecord(member, currentPtr, message.Header, record, recordIndex, now)
 		if err != nil {
 			return control.Receipt{}, err
 		}
